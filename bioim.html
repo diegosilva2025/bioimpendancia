@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Meu Progresso - App (Exporta .xlsx)</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <!-- Chart.js para gráficos e SheetJS (xlsx) para exportar .xlsx -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <style>
+    :root{
+      --bg:#071022; --card:#0b2236; --accent:#2dd4bf; --accent2:#60a5fa; --muted:#94a3b8;
+      --danger:#ef4444; --good:#10b981;
+      font-family: Inter, system-ui, Arial, sans-serif;
+    }
+    body{ background:linear-gradient(180deg,#071022 0%, #071B2A 100%); color:#e6eef6; margin:0; padding:28px; }
+    .container{ max-width:1200px; margin:0 auto; }
+    header{ display:flex; align-items:center; gap:16px; margin-bottom:18px; }
+    header h1{ margin:0; font-size:20px; letter-spacing:0.2px; }
+    .sub{ color:var(--muted); font-size:13px; margin-top:4px }
+    .dashboard{ display:grid; grid-template-columns: repeat(4,1fr); gap:14px; margin:18px 0 12px; }
+    .card{ background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+           border:1px solid rgba(255,255,255,0.03);
+           padding:14px; border-radius:12px; min-height:88px; display:flex; flex-direction:column; justify-content:space-between; }
+    .card .title{ font-size:13px; color:var(--muted) }
+    .card .value{ font-size:22px; font-weight:700; color:var(--accent) }
+    .controls{ display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap }
+    button{ background:linear-gradient(180deg,#0f2b3f,#082231); border:1px solid rgba(255,255,255,0.03); color:var(--accent2); padding:8px 12px; border-radius:8px; cursor:pointer; }
+    button.secondary{ background:transparent; color:var(--muted); border:1px dashed rgba(255,255,255,0.03); }
+    section{ background: linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.00)); border-radius:10px; padding:12px; margin-bottom:14px; border:1px solid rgba(255,255,255,0.02); }
+    table{ width:100%; border-collapse:collapse; font-size:13px; color:#e6eef6; }
+    thead th{ text-align:left; padding:10px; color:var(--muted); font-weight:600; font-size:13px; border-bottom:1px solid rgba(255,255,255,0.03); }
+    tbody td{ padding:8px 10px; border-bottom:1px solid rgba(255,255,255,0.02); }
+    input[type="text"], input[type="number"], input[type="date"]{
+      background:transparent; color:inherit; border:1px solid rgba(255,255,255,0.03); padding:6px 8px; border-radius:6px; width:100%;
+    }
+    .muted{ color:var(--muted); font-size:12px; }
+    .positive{ color:var(--good); font-weight:700; }
+    .negative{ color:var(--danger); font-weight:700; }
+    .flex{ display:flex; gap:8px; align-items:center; }
+    .right{ text-align:right; }
+    .small{ font-size:12px; color:var(--muted) }
+    .add-row{ margin-top:8px; display:inline-block; }
+    .charts { display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-top:12px; }
+    @media(max-width:900px){ .dashboard{ grid-template-columns:repeat(2,1fr); } .charts{ grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>💪 Meu Progresso — Interface</h1>
+        <div class="sub">App leve para preencher semanalmente e exportar para Excel (.xlsx).</div>
+      </div>
+    </header>
+
+    <div class="dashboard" role="region" aria-label="Indicadores principais">
+      <div class="card">
+        <div class="title">🏋️ Peso Atual</div>
+        <div id="pesoAtual" class="value">— kg</div>
+        <div class="small">Última medição</div>
+      </div>
+      <div class="card">
+        <div class="title">🔥 % Gordura Atual</div>
+        <div id="gorduraAtual" class="value">— %</div>
+        <div class="small">Composição corporal</div>
+      </div>
+      <div class="card">
+        <div class="title">💪 % Massa Muscular</div>
+        <div id="massaAtual" class="value">— %</div>
+        <div class="small">Força & Controle</div>
+      </div>
+      <div class="card">
+        <div class="title">❤️ IMC Atual</div>
+        <div id="imcAtual" class="value">—</div>
+        <div class="small">Índice de Massa Corporal</div>
+      </div>
+    </div>
+
+    <section>
+      <div class="flex controls">
+        <button id="btnAddRow">+ Adicionar Linha</button>
+        <button id="btnCalc">Calcular IMC & Atualizar</button>
+        <button id="btnExample" class="secondary">Inserir Exemplo</button>
+        <button id="exportXLSX" class="secondary">Exportar XLSX (Dados, Variações, Metas)</button>
+      </div>
+
+      <h3 style="margin:8px 0 10px">Dados Semanais</h3>
+      <div class="muted" style="margin-bottom:8px">Preencha uma linha por semana. Altura pode repetir-se (preencha na primeira linha).</div>
+
+      <table id="dadosTable" aria-label="Tabela de dados">
+        <thead>
+          <tr>
+            <th style="width:6%">Semana</th>
+            <th style="width:12%">Data</th>
+            <th style="width:10%">Peso (kg)</th>
+            <th style="width:10%">Altura (m)</th>
+            <th style="width:10%">IMC</th>
+            <th style="width:10%">% Gordura</th>
+            <th style="width:10%">% Massa</th>
+            <th style="width:12%">Gordura Visceral</th>
+            <th>Observações</th>
+            <th style="width:6%"></th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h3 style="margin:0 0 8px">Variações Semanais</h3>
+      <div class="muted" style="margin-bottom:8px">Gerada ao clicar em "Calcular IMC & Atualizar".</div>
+      <table id="varsTable">
+        <thead>
+          <tr><th>Semana</th><th>Peso Δ</th><th>IMC Δ</th><th>% Gordura Δ</th><th>% Massa Δ</th><th>Gordura Visceral Δ</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h3 style="margin:0 0 8px">Metas & Progresso</h3>
+      <div class="muted" style="margin-bottom:8px">Defina metas; atualize com "Calcular".</div>
+      <table id="metasTable">
+        <thead><tr><th>Meta</th><th>Valor Desejado</th><th>Atual</th><th>Falta</th></tr></thead>
+        <tbody>
+          <tr><td>Peso (kg)</td><td><input type="number" step="0.1" value="70" /></td><td class="metaAtual">—</td><td class="metaFalta">—</td></tr>
+          <tr><td>% Gordura</td><td><input type="number" step="0.1" value="15" /></td><td class="metaAtual">—</td><td class="metaFalta">—</td></tr>
+          <tr><td>% Massa Muscular</td><td><input type="number" step="0.1" value="40" /></td><td class="metaAtual">—</td><td class="metaFalta">—</td></tr>
+        </tbody>
+      </table>
+
+      <div class="charts">
+        <div style="background:rgba(255,255,255,0.02); padding:12px; border-radius:8px;">
+          <canvas id="chartLine" height="200"></canvas>
+        </div>
+        <div style="background:rgba(255,255,255,0.02); padding:12px; border-radius:8px;">
+          <canvas id="chartBar" height="200"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <footer style="margin-top:18px; color:var(--muted); font-size:13px">
+      Dica: o arquivo .xlsx exportado contém 3 abas: <strong>Dados</strong>, <strong>Variações</strong>, <strong>Metas</strong>. Abra no Excel e salve como .xlsx se desejar.
+    </footer>
+  </div>
+
+<script>
+/* ===== Utilities & UI handling ===== */
+const tbody = document.querySelector('#dadosTable tbody');
+const varsBody = document.querySelector('#varsTable tbody');
+
+// adicionar linha editável
+function addRow(data){
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td><input class="semana" type="number" step="1" value="${data?.semana||''}" /></td>
+    <td><input class="data" type="date" value="${data?.data||''}" /></td>
+    <td><input class="peso" type="number" step="0.1" value="${data?.peso||''}" /></td>
+    <td><input class="altura" type="number" step="0.01" value="${data?.altura||''}" /></td>
+    <td class="imcCell">—</td>
+    <td><input class="gordura" type="number" step="0.1" value="${data?.gordura||''}" /></td>
+    <td><input class="massa" type="number" step="0.1" value="${data?.massa||''}" /></td>
+    <td><input class="visceral" type="number" step="0.1" value="${data?.visceral||''}" /></td>
+    <td><input class="obs" type="text" value="${data?.obs||''}" /></td>
+    <td><button class="rem">Rem</button></td>
+  `;
+  tr.querySelector('.rem').addEventListener('click', ()=> { tr.remove(); updateAll(); });
+  tbody.appendChild(tr);
+}
+
+// eventos botões
+document.getElementById('btnAddRow').addEventListener('click', ()=> addRow({}));
+document.getElementById('btnExample').addEventListener('click', ()=>{
+  const examples = [
+    {semana:1, data:'2025-09-01', peso:75, altura:1.75, gordura:20, massa:35, visceral:10},
+    {semana:2, data:'2025-09-08', peso:74, altura:1.75, gordura:19, massa:36, visceral:9},
+    {semana:3, data:'2025-09-15', peso:73, altura:1.75, gordura:18, massa:37, visceral:9},
+    {semana:4, data:'2025-09-22', peso:72.5, altura:1.75, gordura:18, massa:38, visceral:8}
+  ];
+  examples.forEach(e=> addRow(e));
+  updateAll();
+});
+
+document.getElementById('btnCalc').addEventListener('click', updateAll);
+
+// inicial: 1 linha vazia para começar
+addRow({});
+
+/* ===== Cálculos e atualização do dashboard / variações / gráficos / metas ===== */
+function updateAll(){
+  // calcular IMC por linha
+  const rows = Array.from(tbody.querySelectorAll('tr'));
+  rows.forEach((tr)=>{
+    const peso = parseFloat(tr.querySelector('.peso').value) || 0;
+    const altura = parseFloat(tr.querySelector('.altura').value) || 0;
+    const imcCell = tr.querySelector('.imcCell');
+    if(peso>0 && altura>0){
+      const imc = peso / (altura * altura);
+      imcCell.textContent = imc.toFixed(2);
+    } else {
+      imcCell.textContent = '—';
+    }
+  });
+
+  // variações semanais
+  varsBody.innerHTML = '';
+  let last = null;
+  rows.forEach((tr, i)=>{
+    const semana = tr.querySelector('.semana').value || (i+1);
+    const peso = parseFloat(tr.querySelector('.peso').value) || 0;
+    const imc = parseFloat(tr.querySelector('.imcCell').textContent) || 0;
+    const gordura = parseFloat(tr.querySelector('.gordura').value) || 0;
+    const massa = parseFloat(tr.querySelector('.massa').value) || 0;
+    const visceral = parseFloat(tr.querySelector('.visceral').value) || 0;
+
+    if(last){
+      const dPeso = (peso - last.peso);
+      const dImc = (imc - last.imc);
+      const dGord = (gordura - last.gordura);
+      const dMassa = (massa - last.massa);
+      const dVisc = (visceral - last.visceral);
+      const r = document.createElement('tr');
+      r.innerHTML = `<td>${semana}</td>
+        <td class="${dPeso<0?'positive':(dPeso>0?'negative':'')}">${dPeso.toFixed(2)}</td>
+        <td class="${dImc<0?'positive':(dImc>0?'negative':'')}">${dImc.toFixed(2)}</td>
+        <td class="${dGord<0?'positive':(dGord>0?'negative':'')}">${dGord.toFixed(2)}</td>
+        <td class="${dMassa>0?'positive':(dMassa<0?'negative':'')}">${dMassa.toFixed(2)}</td>
+        <td class="${dVisc<0?'positive':(dVisc>0?'negative':'')}">${dVisc.toFixed(2)}</td>`;
+      varsBody.appendChild(r);
+    }
+    last = {peso, imc, gordura, massa, visceral};
+  });
+
+  // atualizar cards com última linha preenchida
+  if(rows.length>0){
+    const lastRow = rows[rows.length-1];
+    const lpeso = parseFloat(lastRow.querySelector('.peso').value) || 0;
+    const lgord = parseFloat(lastRow.querySelector('.gordura').value) || 0;
+    const lmassa = parseFloat(lastRow.querySelector('.massa').value) || 0;
+    const limc = parseFloat(lastRow.querySelector('.imcCell').textContent) || 0;
+    document.getElementById('pesoAtual').textContent = lpeso ? (lpeso.toFixed(1) + ' kg') : '— kg';
+    document.getElementById('gorduraAtual').textContent = lgord ? (lgord.toFixed(1) + ' %') : '— %';
+    document.getElementById('massaAtual').textContent = lmassa ? (lmassa.toFixed(1) + ' %') : '— %';
+    document.getElementById('imcAtual').textContent = limc ? limc.toFixed(2) : '—';
+  }
+
+  // metas
+  const metaRows = Array.from(document.querySelectorAll('#metasTable tbody tr'));
+  metaRows.forEach((mrow, idx)=>{
+    const desired = parseFloat(mrow.querySelector('input').value) || 0;
+    let current = null;
+    if(rows.length){
+      if(idx===0) current = parseFloat(rows[rows.length-1].querySelector('.peso').value) || 0;
+      if(idx===1) current = parseFloat(rows[rows.length-1].querySelector('.gordura').value) || 0;
+      if(idx===2) current = parseFloat(rows[rows.length-1].querySelector('.massa').value) || 0;
+    }
+    mrow.querySelector('.metaAtual').textContent = current===null ? '—' : current.toFixed(2);
+    mrow.querySelector('.metaFalta').textContent = current===null ? '—' : (desired - current).toFixed(2);
+  });
+
+  updateCharts();
+}
+
+/* ===== Gráficos com Chart.js ===== */
+let chartLine = null, chartBar = null;
+function updateCharts(){
+  // coletar séries
+  const rows = Array.from(tbody.querySelectorAll('tr'));
+  const labels = rows.map((r,i)=> r.querySelector('.data').value || ('S' + (i+1)));
+  const pesos = rows.map(r=> parseFloat(r.querySelector('.peso').value) || null);
+  const imcs  = rows.map(r=> { const v = r.querySelector('.imcCell').textContent; return isNaN(parseFloat(v))?null:parseFloat(v); });
+  const gords = rows.map(r=> parseFloat(r.querySelector('.gordura').value) || null);
+  const massas= rows.map(r=> parseFloat(r.querySelector('.massa').value) || null);
+
+  // limpeza
+  const ctx1 = document.getElementById('chartLine').getContext('2d');
+  const ctx2 = document.getElementById('chartBar').getContext('2d');
+  if(chartLine) chartLine.destroy();
+  if(chartBar) chartBar.destroy();
+
+  chartLine = new Chart(ctx1, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label:'Peso (kg)', data:pesos, borderWidth:2, tension:0.3, spanGaps:true },
+        { label:'IMC', data:imcs, borderWidth:2, tension:0.3, spanGaps:true },
+        { label:'% Gordura', data:gords, borderWidth:2, tension:0.3, spanGaps:true },
+        { label:'% Massa', data:massas, borderWidth:2, tension:0.3, spanGaps:true },
+      ]
+    },
+    options: { responsive:true, maintainAspectRatio:false, plugins:{legend:{labels:{color:'#cfeffb'}}}, scales:{x:{ticks:{color:'#a8d7ed'}}, y:{ticks:{color:'#a8d7ed'}}}}
+  });
+
+  chartBar = new Chart(ctx2, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        { label:'% Gordura', data:gords, barPercentage:0.6 },
+        { label:'% Massa', data:massas, barPercentage:0.6 }
+      ]
+    },
+    options: { responsive:true, maintainAspectRatio:false, plugins:{legend:{labels:{color:'#cfeffb'}}}, scales:{x:{ticks:{color:'#a8d7ed'}}, y:{ticks:{color:'#a8d7ed'}}}}
+  });
+}
+
+/* ===== Exportar para .xlsx usando SheetJS (XLSX.utils) ===== */
+function exportToXLSX(){
+  // montar arrays (AoA) para cada aba
+  const dadosAoA = [['Semana','Data','Peso (kg)','Altura (m)','IMC','% Gordura','% Massa','Gordura Visceral','Observações']];
+  const rows = Array.from(tbody.querySelectorAll('tr'));
+  rows.forEach((tr,i)=>{
+    const semana = tr.querySelector('.semana').value || (i+1);
+    const data  = tr.querySelector('.data').value || '';
+    const peso  = tr.querySelector('.peso').value || '';
+    const altura= tr.querySelector('.altura').value || '';
+    const imc   = tr.querySelector('.imcCell').textContent || '';
+    const gord  = tr.querySelector('.gordura').value || '';
+    const massa = tr.querySelector('.massa').value || '';
+    const visc  = tr.querySelector('.visceral').value || '';
+    const obs   = tr.querySelector('.obs').value || '';
+    dadosAoA.push([semana, data, peso, altura, imc, gord, massa, visc, obs]);
+  });
+
+  // variações: comparar com anterior
+  const varsAoA = [['Semana','Peso Δ','IMC Δ','% Gordura Δ','% Massa Δ','Gordura Visceral Δ']];
+  let last = null;
+  rows.forEach((tr,i)=>{
+    const semana = tr.querySelector('.semana').value || (i+1);
+    const peso  = parseFloat(tr.querySelector('.peso').value) || 0;
+    const imc   = parseFloat(tr.querySelector('.imcCell').textContent) || 0;
+    const gord  = parseFloat(tr.querySelector('.gordura').value) || 0;
+    const massa = parseFloat(tr.querySelector('.massa').value) || 0;
+    const visc  = parseFloat(tr.querySelector('.visceral').value) || 0;
+    if(last){
+      varsAoA.push([semana, (peso-last.peso).toFixed(2), (imc-last.imc).toFixed(2), (gord-last.gord).toFixed(2), (massa-last.massa).toFixed(2), (visc-last.visc).toFixed(2)]);
+    } else {
+      varsAoA.push([semana, '-', '-', '-', '-', '-']);
+    }
+    last = {peso, imc, gord, massa, visc};
+  });
+
+  // metas
+  const metasAoA = [['Meta','Valor Desejado','Atual','Falta']];
+  const metaRows = Array.from(document.querySelectorAll('#metasTable tbody tr'));
+  metaRows.forEach((mrow, idx)=>{
+    const nome = mrow.children[0].textContent;
+    const desej = mrow.querySelector('input').value || '';
+    const atual = mrow.querySelector('.metaAtual').textContent || '';
+    const falta = mrow.querySelector('.metaFalta').textContent || '';
+    metasAoA.push([nome, desej, atual, falta]);
+  });
+
+  // criar workbook e planilhas
+  const wb = XLSX.utils.book_new();
+  const ws1 = XLSX.utils.aoa_to_sheet(dadosAoA);
+  const ws2 = XLSX.utils.aoa_to_sheet(varsAoA);
+  const ws3 = XLSX.utils.aoa_to_sheet(metasAoA);
+
+  XLSX.utils.book_append_sheet(wb, ws1, 'Dados');
+  XLSX.utils.book_append_sheet(wb, ws2, 'Variações');
+  XLSX.utils.book_append_sheet(wb, ws3, 'Metas');
+
+  // escrever arquivo
+  XLSX.writeFile(wb, 'Acompanhamento_Academia.xlsx');
+}
+
+// evento export
+document.getElementById('exportXLSX').addEventListener('click', ()=>{
+  // garante que cálculos estejam atualizados
+  updateAll();
+  exportToXLSX();
+});
+</script>
+</body>
+</html>
